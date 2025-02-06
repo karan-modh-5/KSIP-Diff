@@ -7,14 +7,16 @@ import os
 import difflib
 import os
 import re
+import time
 
-version = "1.0.6" # Version of the script
+version = "1.0.7" # Version of the script
 
 # Variables for storing input parameters
 SENDER_IP = ""
 SENDER_PORT = ""
 RECEIVER_IP = ""
 RECEIVER_PORT = ""
+loading_time = 0.01 # Time delay for the loading effect
 
 # Function to check if input is valid port
 def is_valid_port(input_str):
@@ -79,6 +81,72 @@ def detect_cmd():
         return False
 
 is_cmd = detect_cmd()
+
+# Function to display a progress bar
+def progress_bar(progress, total):
+    percent = 100 * (progress / float(total))
+    terminal_width, _ = shutil.get_terminal_size()
+    if terminal_width > 80:
+        terminal_width = 80
+
+    bar_width = int((terminal_width - 10) * (percent / 100))
+    bar = '>' * bar_width + ' ' * (terminal_width - 10 - bar_width)
+
+    print(f"\r[{bar}] {percent:.2f}%", end="\r")
+
+# ASCII logo used in the script
+logo = [
+"                                                                                                  ",
+"                                                                                                  ",
+" █████   ████  █████████  █████ ███████████             ██████████   █████ ███████████ ███████████",
+"░░███   ███░  ███░░░░░███░░███ ░░███░░░░░███           ░░███░░░░███ ░░███ ░░███░░░░░░█░░███░░░░░░█",
+" ░███  ███   ░███    ░░░  ░███  ░███    ░███            ░███   ░░███ ░███  ░███   █ ░  ░███   █ ░ ",
+" ░███████    ░░█████████  ░███  ░██████████  ██████████ ░███    ░███ ░███  ░███████    ░███████   ",
+" ░███░░███    ░░░░░░░░███ ░███  ░███░░░░░░  ░░░░░░░░░░  ░███    ░███ ░███  ░███░░░█    ░███░░░█   ",
+" ░███ ░░███   ███    ░███ ░███  ░███                    ░███    ███  ░███  ░███  ░     ░███  ░    ",
+" █████ ░░████░░█████████  █████ █████                   ██████████   █████ █████       █████      ",
+"░░░░░   ░░░░  ░░░░░░░░░  ░░░░░ ░░░░░                   ░░░░░░░░░░   ░░░░░ ░░░░░       ░░░░░       ",
+"                                                                                                  ",
+"                                                                                                  ",
+"==================================================================================================",
+]
+
+color_logo = [
+    "                                                                                                  ",
+    "                                                                                                  ",
+    " \033[1;32;6m█████   ████  █████████  █████ ███████████             \033[1;31m██████████   █████ ███████████ ███████████\033[0m",
+    "\033[1;32;6m░░███   ███░  ███░░░░░███░░███ ░░███░░░░░███           \033[1;31m░░███░░░░███ ░░███ ░░███░░░░░░█░░███░░░░░░█\033[0m",
+    "\033[1;32;6m ░███  ███   ░███    ░░░  ░███  ░███    ░███            \033[1;31m░███   ░░███ ░███  ░███   █ ░  ░███   █ ░ \033[0m",
+    "\033[1;32;6m ░███████    ░░█████████  ░███  ░██████████  \033[0m\033[1;6m██████████ \033[1;31;6m░███    ░███ ░███  ░███████    ░███████   \033[0m",
+    "\033[1;32;6m ░███░░███    ░░░░░░░░███ ░███  ░███░░░░░░  \033[0m\033[1;6m░░░░░░░░░░  \033[1;31;6m░███    ░███ ░███  ░███░░░█    ░███░░░█   \033[0m",
+    "\033[1;32;6m ░███ ░░███   ███    ░███ ░███  ░███                    \033[1;31m░███    ███  ░███  ░███  ░     ░███  ░    \033[0m",
+    "\033[1;32;6m █████ ░░████░░█████████  █████ █████                   \033[1;31m██████████   █████ █████       █████      \033[0m",
+    "\033[1;32;6m░░░░░   ░░░░  ░░░░░░░░░  ░░░░░ ░░░░░                   \033[1;31m░░░░░░░░░░   ░░░░░ ░░░░░       ░░░░░       \033[0m",
+    "                                                                                                  ",
+    "                                                                                                  ",
+    "==================================================================================================",
+    ]
+
+# Function to display the loading logo
+def slow_print_logo(logo, delay):
+    for line in logo:
+        print(line)
+        time.sleep(delay)  # Add delay between each line
+
+def logo_loading():
+    if is_cmd == True:
+        slow_print_logo(logo, delay=loading_time+0.01)  # Adjust delay for slower/faster printing
+    else:
+        slow_print_logo(color_logo, delay=loading_time+0.01)  # Adjust delay for slower/faster printing
+
+# Function to clear the terminal screen
+def clear():
+    os.system('cls' if os.name == 'nt' else 'clear')  # Clear screen for Windows ('cls') or Unix/Linux ('clear')
+
+# Main function for running the loading effect
+def loading():
+    #clear()  # Clear the terminal screen
+    logo_loading()  # Show the ASCII logo with a loading effect
 
 def get_ip_addresses():
     interfaces = {}
@@ -326,6 +394,10 @@ def sender_mode(SENDER_IP,SENDER_PORT,RECEIVER_IP,RECEIVER_PORT):
         sock.close()
 
 def main():
+    loading()
+    total_steps = 100
+    print()
+
     if args.sender:
         sender_mode(SENDER_IP,SENDER_PORT,RECEIVER_IP,RECEIVER_PORT)
     elif args.receiver:
