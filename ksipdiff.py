@@ -3,7 +3,9 @@ import signal
 import sys
 import argparse
 import ipaddress
-import os 
+import os
+from termcolor import colored
+import difflib
 
 def get_ip_addresses():
     interfaces = {}
@@ -36,6 +38,24 @@ def choose_interface(interfaces):
                 print("Invalid number. Please enter a number corresponding to the listed interfaces.")
         except ValueError:
             print("Invalid input. Please enter a number.")
+
+def highlight_differences(original, modified):
+    diff = difflib.ndiff(original, modified)
+    added_result = []
+    removed_result = []
+    
+    for char in diff:
+        if char.startswith(" "):
+            added_result.append(char[2])  # Unchanged character
+            removed_result.append(char[2])
+        elif char.startswith("+"):
+            # added_result.append(colored(char[2], 'green', attrs=['bold']))  # Added character in green
+            added_result.append(f"\033[1;32m{char[2]}\033[0m\033[1m")
+        elif char.startswith("-"):
+            removed_result.append(f"\033[1;31m{char[2]}\033[0m\033[1m")
+            # removed_result.append(colored(char[2], 'red', attrs=['bold']))  # Removed character in red
+    
+    return "".join(removed_result), "".join(added_result)
 
 def build_invite_packet(SENDER_IP,SENDER_PORT,RECEIVER_IP,RECEIVER_PORT):
 
@@ -129,14 +149,18 @@ def receiver_mode():
                 INVITE_PACKET_LINES = INVITE_PACKET.split("\r\n")
                 received_lines = data.decode(errors='ignore').split("\r\n")
                 
-                j =  1
-                for i in range(min(len(INVITE_PACKET_LINES), len(received_lines))):
-                    if INVITE_PACKET_LINES[i] != received_lines[i]:
-                        print(f"Packet Modified [{j}]")
-                        print(f"Standard:{INVITE_PACKET_LINES[i]}")
-                        print(f"Received:{received_lines[i]}")
-                        print("")
-                        j += 1
+                for i in range(max(len(INVITE_PACKET_LINES), len(received_lines))):
+                    std_line = INVITE_PACKET_LINES[i] if i < len(INVITE_PACKET_LINES) else ""
+                    recv_line = received_lines[i] if i < len(received_lines) else ""
+                    
+                    if std_line == recv_line:
+                        print(f"\033[1;37mOrignal:\033[0m  {recv_line}")
+                    else:
+                        removed_highlight, added_highlight = highlight_differences(std_line, recv_line)
+                        # print(colored(std_line, 'white'))  # Print original line in white
+                        print(f"\033[1;31mModified:\033[0m\033[1m {removed_highlight}")  # Print removed characters in red
+                        print(f"\033[1;32mOrignal:\033[0m\033[1m  {added_highlight}")  # Print added characters in green
+
         except socket.timeout:
             continue
         except KeyboardInterrupt:
