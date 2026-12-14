@@ -4,8 +4,81 @@ import sys
 import argparse
 import ipaddress
 import os
-from termcolor import colored
 import difflib
+import os
+import re
+
+version = "1.0.4" # Version of the script
+
+# Variables for storing input parameters
+SENDER_IP = ""
+SENDER_PORT = ""
+RECEIVER_IP = ""
+RECEIVER_PORT = ""
+
+# Function to check if input is valid port
+def is_valid_port(input_str):
+    input_numeric = re.match(r"^\d{2,}$", input_str) is not None
+    try:
+        if 1024 < int(input_str) < 65535:
+            return True
+        else:
+            return False
+    except:
+        return False
+
+# Function to validate if the input is a valid IP address
+def is_valid_ip(ip):
+    ip_pattern = re.compile(r"^(25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\."
+                            r"(25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\."
+                            r"(25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)\."
+                            r"(25[0-5]|2[0-4][0-9]|[01]?[0-9][0-9]?)$") # Regular expression for IPv4
+    return bool(ip_pattern.match(ip))  # Return True if valid, False otherwise    
+
+# Function to validate subnet mask input
+def is_valid_subnet_mask(subnet_mask):
+    try:
+        subnet = ipaddress.IPv4Network(f"0.0.0.0/{subnet_mask}", strict=False)  # Parse subnet mask
+        return not subnet.with_prefixlen.endswith('/0')  # Ensure the subnet is valid
+    except ValueError:
+        return False
+
+parser = argparse.ArgumentParser(description="SIP Packet Sender/Receiver")
+parser.add_argument("-S", "--sender", help="Run in sender mode", action="store_true")
+parser.add_argument("-R", "--receiver", help="Run in receiver mode", action="store_true")
+parser.add_argument("-si", help="Sender IP address (for sender mode)")
+parser.add_argument("-sp", type=str, default="5060", help="Sender Port number")
+parser.add_argument("-ri", help="Receiver IP address (for sender mode)")
+parser.add_argument("-rp", type=str, default="5060", help="Receiver Port number")
+parser.add_argument("-v", action="store_true", help="Print version info")
+
+args = parser.parse_args()
+
+if args.si:
+    if is_valid_ip(args.si):
+        SENDER_IP = args.si
+
+if args.ri:
+    if is_valid_ip(args.ri):
+        RECEIVER_IP = args.ri
+
+if args.sp:
+    if is_valid_port(args.sp):
+        SENDER_PORT = int(args.sp)
+
+if args.rp:
+    if is_valid_port(args.rp):
+        RECEIVER_PORT = int(args.rp)
+
+def detect_cmd():
+    if os.name == "nt" and "WT_SESSION" not in os.environ:
+        print("Warning: You are running this script in Command Prompt. Colors may not display correctly.")
+        print("Consider using Windows Terminal or PowerShell for better output.")
+        return True
+    else:
+        return False
+
+is_cmd = detect_cmd()
 
 def get_ip_addresses():
     interfaces = {}
@@ -108,14 +181,38 @@ def signal_handler(sig, frame):
     print("\nStopping script...")
     sys.exit(0)
 
-def receiver_mode():
-    SENDER_IP = input("Sender IP Address: ") 
-    SENDER_PORT = input("Source SIP Port(default = 5060): ") or "5060"
+def receiver_mode(SENDER_IP,SENDER_PORT,RECEIVER_IP,RECEIVER_PORT):
+    # SENDER_IP = input("Sender IP Address: ") 
+    if SENDER_IP == "":
+        while True:
+            SENDER_IP = input("Enter the Sender IP address > ")
+            if is_valid_ip(SENDER_IP):
+                if is_valid_subnet_mask(SENDER_IP):
+                    print("Entered value is Subnet Mask not IP Addresss")
+                    continue
+                else:
+                    break
+            else:
+                print("Invalid IP address. Please enter a valid IPv4 address.")
+    # SENDER_PORT = input("Source SIP Port(default = 5060): ") or "5060"
+    if SENDER_PORT == "":
+        while True:
+            SENDER_PORT = input("Source SIP Port(default = 5060): ") or "5060"
+            if is_valid_port(SENDER_PORT):
+                SENDER_PORT = int(SENDER_PORT)
+                break
     SENDER_PORT = int(SENDER_PORT)
     interfaces = get_ip_addresses()
     interface, RECEIVER_IP = choose_interface(interfaces)
     print(f"You have chosen Interface: {interface}, IP Address: {RECEIVER_IP}")
-    RECEIVER_PORT = input("Destination SIP Port(default = 5060): ") or "5060" 
+    # RECEIVER_PORT = input("Destination SIP Port(default = 5060): ") or "5060" 
+    if RECEIVER_PORT == "":
+        while True:
+            RECEIVER_PORT = input("Destination SIP Port(default = 5060): ") or "5060"
+            if is_valid_port(RECEIVER_PORT):
+                RECEIVER_PORT = int(RECEIVER_PORT)
+                break
+
     RECEIVER_PORT = int(RECEIVER_PORT)
 
     INVITE_PACKET = build_invite_packet(SENDER_IP,SENDER_PORT,RECEIVER_IP,RECEIVER_PORT)
@@ -132,50 +229,95 @@ def receiver_mode():
         try:
             data, addr = sock.recvfrom(65535)
             print("\n--- New SIP Packet Captured ---")
+
             print(f"Source IP: {addr[0]} Source Port: {addr[1]} -> Destination Port: {RECEIVER_PORT}")
-            
-            if SENDER_IP != addr[0]:
-                print(f"Source IP is modified. Received packet from IP Address {addr[0]} instead of {SENDER_IP}")
-            
-            if SENDER_PORT != addr[1]:
-                print(f"Source PORT is modified. Received packet from port {addr[1]} instead of {SENDER_PORT}")
-                print("")
-            
-            if data.decode() == INVITE_PACKET:
-                print("No modification detected.")
+
+
+            if is_cmd == True:
+                if SENDER_IP != addr[0]:
+                    print(f"Source IP is modified. Received packet from IP Address {addr[0]} instead of {SENDER_IP}")
+                if SENDER_PORT != addr[1]:
+                    print(f"Source PORT is modified. Received packet from port {addr[1]} instead of {SENDER_PORT}")
+                    print("")
+                if data.decode() == INVITE_PACKET:
+                    print("No modification detected.")
+                    print("----- SIP Packet Tampering Detected -----")
+                    print("")
+                    INVITE_PACKET_LINES = INVITE_PACKET.split("\r\n")
+                    received_lines = data.decode(errors='ignore').split("\r\n")
+                    j =  1
+                    for i in range(min(len(INVITE_PACKET_LINES), len(received_lines))):
+                        if INVITE_PACKET_LINES[i] != received_lines[i]:
+                            print(f"Packet Modified [{j}]")
+                            print(f"Standard:{INVITE_PACKET_LINES[i]}")
+                            print(f"Received:{received_lines[i]}")
+                            print("")
+                            j += 1
             else:
-                print("Modified packet detected:")
-                # print(INVITE_PACKET)
-                INVITE_PACKET_LINES = INVITE_PACKET.split("\r\n")
-                received_lines = data.decode(errors='ignore').split("\r\n")
-                
-                for i in range(max(len(INVITE_PACKET_LINES), len(received_lines))):
-                    std_line = INVITE_PACKET_LINES[i] if i < len(INVITE_PACKET_LINES) else ""
-                    recv_line = received_lines[i] if i < len(received_lines) else ""
-                    
-                    if std_line == recv_line:
-                        print(f"\033[1;37mOrignal:\033[0m  {recv_line}")
-                    else:
-                        removed_highlight, added_highlight = highlight_differences(std_line, recv_line)
-                        # print(colored(std_line, 'white'))  # Print original line in white
-                        print(f"\033[1;31mModified:\033[0m\033[1m {removed_highlight}")  # Print removed characters in red
-                        print(f"\033[1;32mOrignal:\033[0m\033[1m  {added_highlight}")  # Print added characters in green
+                if SENDER_IP != addr[0]:
+                    print(f"\033[1mSource IP is modified. Received packet from IP Address \033[1;31m{addr[0]}\033[0m\033[1m instead of \033[1;32m{SENDER_IP}\033[0m")
+                if SENDER_PORT != addr[1]:
+                    print(f"\033[1mSource PORT is modified. Received packet from port \033[1;31m{addr[1]}\033[0m\033[1m instead of \033[1;32m{SENDER_PORT}\033[0m")
+                    print("")
+                if data.decode() == INVITE_PACKET:
+                    print("\033[1;32mNo modification detected.\033[0m")
+                    print("\033[1;31m----- SIP Packet Tampering Detected -----\033[0m")
+                    print("")
+                    INVITE_PACKET_LINES = INVITE_PACKET.split("\r\n")
+                    received_lines = data.decode(errors='ignore').split("\r\n")
+
+                    for i in range(max(len(INVITE_PACKET_LINES), len(received_lines))):
+                        std_line = INVITE_PACKET_LINES[i] if i < len(INVITE_PACKET_LINES) else ""
+                        recv_line = received_lines[i] if i < len(received_lines) else ""
+                        
+                        if std_line == recv_line:
+                            print(f"\033[1;37mOrignal:\033[0m  {recv_line}")
+                        else:
+                            removed_highlight, added_highlight = highlight_differences(std_line, recv_line)
+                            # print(colored(std_line, 'white'))  # Print original line in white
+                            print(f"\033[1;31mModified:\033[0m\033[1m {removed_highlight}")  # Print removed characters in red
+                            print(f"\033[1;32mOrignal:\033[0m\033[1m  {added_highlight}")  # Print added characters in green
 
         except socket.timeout:
             continue
         except KeyboardInterrupt:
             signal_handler(None, None)
 
-def sender_mode(ip, port):
-    print(f"Sender mode: Sending SIP packet to {ip}:{port}...")
+def sender_mode(SENDER_IP,SENDER_PORT,RECEIVER_IP,RECEIVER_PORT):
+    print(f"Sender mode: Sending SIP packet to {SENDER_IP}:{SENDER_PORT}...")
 
     interfaces = get_ip_addresses()
     interface, SENDER_IP = choose_interface(interfaces)
     print(f"You have chosen Interface: {interface}, IP Address: {SENDER_IP}")
-    SENDER_PORT = input("Source SIP Port(default = 5060): ") or "5060"
+    
+    # SENDER_PORT = input("Source SIP Port(default = 5060): ") or "5060"
+    if SENDER_PORT == "":
+        while True:
+            SENDER_PORT = input("Source SIP Port(default = 5060): ") or "5060"
+            if is_valid_port(SENDER_PORT):
+                SENDER_PORT = int(SENDER_PORT)
+                break
     SENDER_PORT = int(SENDER_PORT)
-    RECEIVER_IP = input("Receiver IP Address: ") 
-    RECEIVER_PORT = input("Destination SIP Port(default = 5060): ") or "5060" 
+    # RECEIVER_IP = input("Receiver IP Address: ") 
+    if RECEIVER_IP == "":
+        while True:
+            RECEIVER_IP = input("Enter the Receiver IP address > ")
+            if is_valid_ip(RECEIVER_IP):
+                if is_valid_subnet_mask(RECEIVER_IP):
+                    print("Entered value is Subnet Mask not IP Addresss")
+                    continue
+                else:
+                    break
+            else:
+                print("Invalid IP address. Please enter a valid IPv4 address.")
+    # RECEIVER_PORT = input("Destination SIP Port(default = 5060): ") or "5060" 
+    if RECEIVER_PORT == "":
+        while True:
+            RECEIVER_PORT = input("Destination SIP Port(default = 5060): ") or "5060"
+            if is_valid_port(RECEIVER_PORT):
+                RECEIVER_PORT = int(RECEIVER_PORT)
+                break
+
     RECEIVER_PORT = int(RECEIVER_PORT)
 
     INVITE_PACKET = build_invite_packet(SENDER_IP,SENDER_PORT,RECEIVER_IP,RECEIVER_PORT)
@@ -192,17 +334,10 @@ def sender_mode(ip, port):
         sock.close()
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="SIP Packet Sender/Receiver")
-    parser.add_argument("-S", "--sender", help="Run in sender mode", action="store_true")
-    parser.add_argument("-R", "--receiver", help="Run in receiver mode", action="store_true")
-    parser.add_argument("-ip", help="Receiver IP address (for sender mode)")
-    parser.add_argument("-p", "--port", type=int, default=5060, help="Port number")
-    
-    args = parser.parse_args()
-    
-    if args.sender and args.ip:
-        sender_mode(args.ip, args.port)
+
+    if args.sender:
+        sender_mode(SENDER_IP,SENDER_PORT,RECEIVER_IP,RECEIVER_PORT)
     elif args.receiver:
-        receiver_mode()
+        receiver_mode(SENDER_IP,SENDER_PORT,RECEIVER_IP,RECEIVER_PORT)
     else:
         print("Please specify either sender (-S) with an IP or receiver (-R) mode.")
