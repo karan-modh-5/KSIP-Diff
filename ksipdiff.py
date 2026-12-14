@@ -8,7 +8,7 @@ import difflib
 import os
 import re
 
-version = "1.0.4" # Version of the script
+version = "1.0.6" # Version of the script
 
 # Variables for storing input parameters
 SENDER_IP = ""
@@ -83,7 +83,7 @@ is_cmd = detect_cmd()
 def get_ip_addresses():
     interfaces = {}
     result = os.popen('ipconfig').read()
-    
+
     current_interface = None
     for line in result.split('\n'):
         if "adapter" in line:
@@ -116,18 +116,16 @@ def highlight_differences(original, modified):
     diff = difflib.ndiff(original, modified)
     added_result = []
     removed_result = []
-    
+
     for char in diff:
         if char.startswith(" "):
             added_result.append(char[2])  # Unchanged character
             removed_result.append(char[2])
         elif char.startswith("+"):
-            # added_result.append(colored(char[2], 'green', attrs=['bold']))  # Added character in green
             added_result.append(f"\033[1;32m{char[2]}\033[0m\033[1m")
         elif char.startswith("-"):
             removed_result.append(f"\033[1;31m{char[2]}\033[0m\033[1m")
-            # removed_result.append(colored(char[2], 'red', attrs=['bold']))  # Removed character in red
-    
+
     return "".join(removed_result), "".join(added_result)
 
 def build_invite_packet(SENDER_IP,SENDER_PORT,RECEIVER_IP,RECEIVER_PORT):
@@ -178,11 +176,9 @@ def build_invite_packet(SENDER_IP,SENDER_PORT,RECEIVER_IP,RECEIVER_PORT):
     return INVITE_PACKET_HEADERS + INVITE_PACKET_SDP
 
 def signal_handler(sig, frame):
-    print("\nStopping script...")
     sys.exit(0)
 
 def receiver_mode(SENDER_IP,SENDER_PORT,RECEIVER_IP,RECEIVER_PORT):
-    # SENDER_IP = input("Sender IP Address: ") 
     if SENDER_IP == "":
         while True:
             SENDER_IP = input("Enter the Sender IP address > ")
@@ -194,7 +190,6 @@ def receiver_mode(SENDER_IP,SENDER_PORT,RECEIVER_IP,RECEIVER_PORT):
                     break
             else:
                 print("Invalid IP address. Please enter a valid IPv4 address.")
-    # SENDER_PORT = input("Source SIP Port(default = 5060): ") or "5060"
     if SENDER_PORT == "":
         while True:
             SENDER_PORT = input("Source SIP Port(default = 5060): ") or "5060"
@@ -205,7 +200,6 @@ def receiver_mode(SENDER_IP,SENDER_PORT,RECEIVER_IP,RECEIVER_PORT):
     interfaces = get_ip_addresses()
     interface, RECEIVER_IP = choose_interface(interfaces)
     print(f"You have chosen Interface: {interface}, IP Address: {RECEIVER_IP}")
-    # RECEIVER_PORT = input("Destination SIP Port(default = 5060): ") or "5060" 
     if RECEIVER_PORT == "":
         while True:
             RECEIVER_PORT = input("Destination SIP Port(default = 5060): ") or "5060"
@@ -232,7 +226,6 @@ def receiver_mode(SENDER_IP,SENDER_PORT,RECEIVER_IP,RECEIVER_PORT):
 
             print(f"Source IP: {addr[0]} Source Port: {addr[1]} -> Destination Port: {RECEIVER_PORT}")
 
-
             if is_cmd == True:
                 if SENDER_IP != addr[0]:
                     print(f"Source IP is modified. Received packet from IP Address {addr[0]} instead of {SENDER_IP}")
@@ -240,7 +233,8 @@ def receiver_mode(SENDER_IP,SENDER_PORT,RECEIVER_IP,RECEIVER_PORT):
                     print(f"Source PORT is modified. Received packet from port {addr[1]} instead of {SENDER_PORT}")
                     print("")
                 if data.decode() == INVITE_PACKET:
-                    print("No modification detected.")
+                    print("----- No modification detected -----")
+                else:
                     print("----- SIP Packet Tampering Detected -----")
                     print("")
                     INVITE_PACKET_LINES = INVITE_PACKET.split("\r\n")
@@ -260,7 +254,8 @@ def receiver_mode(SENDER_IP,SENDER_PORT,RECEIVER_IP,RECEIVER_PORT):
                     print(f"\033[1mSource PORT is modified. Received packet from port \033[1;31m{addr[1]}\033[0m\033[1m instead of \033[1;32m{SENDER_PORT}\033[0m")
                     print("")
                 if data.decode() == INVITE_PACKET:
-                    print("\033[1;32mNo modification detected.\033[0m")
+                    print("\033[1;32m----- No modification detected -----\033[0m")
+                else:
                     print("\033[1;31m----- SIP Packet Tampering Detected -----\033[0m")
                     print("")
                     INVITE_PACKET_LINES = INVITE_PACKET.split("\r\n")
@@ -289,8 +284,7 @@ def sender_mode(SENDER_IP,SENDER_PORT,RECEIVER_IP,RECEIVER_PORT):
     interfaces = get_ip_addresses()
     interface, SENDER_IP = choose_interface(interfaces)
     print(f"You have chosen Interface: {interface}, IP Address: {SENDER_IP}")
-    
-    # SENDER_PORT = input("Source SIP Port(default = 5060): ") or "5060"
+
     if SENDER_PORT == "":
         while True:
             SENDER_PORT = input("Source SIP Port(default = 5060): ") or "5060"
@@ -298,7 +292,6 @@ def sender_mode(SENDER_IP,SENDER_PORT,RECEIVER_IP,RECEIVER_PORT):
                 SENDER_PORT = int(SENDER_PORT)
                 break
     SENDER_PORT = int(SENDER_PORT)
-    # RECEIVER_IP = input("Receiver IP Address: ") 
     if RECEIVER_IP == "":
         while True:
             RECEIVER_IP = input("Enter the Receiver IP address > ")
@@ -310,7 +303,6 @@ def sender_mode(SENDER_IP,SENDER_PORT,RECEIVER_IP,RECEIVER_PORT):
                     break
             else:
                 print("Invalid IP address. Please enter a valid IPv4 address.")
-    # RECEIVER_PORT = input("Destination SIP Port(default = 5060): ") or "5060" 
     if RECEIVER_PORT == "":
         while True:
             RECEIVER_PORT = input("Destination SIP Port(default = 5060): ") or "5060"
@@ -333,11 +325,19 @@ def sender_mode(SENDER_IP,SENDER_PORT,RECEIVER_IP,RECEIVER_PORT):
     finally:
         sock.close()
 
-if __name__ == "__main__":
-
+def main():
     if args.sender:
         sender_mode(SENDER_IP,SENDER_PORT,RECEIVER_IP,RECEIVER_PORT)
     elif args.receiver:
         receiver_mode(SENDER_IP,SENDER_PORT,RECEIVER_IP,RECEIVER_PORT)
     else:
         print("Please specify either sender (-S) with an IP or receiver (-R) mode.")
+
+try:
+    if __name__ == "__main__":
+        main()
+except:
+   print("\nkgzcaps Stop Running.")
+
+finally:
+    print("\n[ksipdiff_v{}]:".format(version))
